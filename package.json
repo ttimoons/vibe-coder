@@ -1,0 +1,67 @@
+{
+  "name": "vibe-coder",
+  "version": "1.1.0",
+  "description": "Multi-site project builder in minutes. Describe your app idea → get infrastructure automation (GitHub, Netlify, Supabase, Infisical). Business context & design extraction included.",
+  "author": "Antilop Media / TTimOOns",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/antilop/vibe-coder"
+  },
+  "keywords": [
+    "vibe-coding",
+    "lovable",
+    "app-creation",
+    "multi-site",
+    "nextjs",
+    "supabase",
+    "netlify",
+    "infisical"
+  ],
+  "plugin": {
+    "manifest": "PLUGIN.md",
+    "bootstrap": "bootstrap.js",
+    "initialization": "INITIALIZATION.md",
+    "skills": [
+      "skills/vibe-coding-orchestrator.skill",
+      "skills/project-bootstrap.skill"
+    ],
+    "documentation": [
+      "README.md",
+      "DEPLOYMENT.md",
+      "INITIALIZATION.md",
+      "docs/architecture.md",
+      "docs/multi-site-strategy.md",
+      "docs/troubleshooting.md"
+    ]
+  },
+  "requirements": {
+    "platform": "Windows",
+    "node": "18.0.0",
+    "npm": "9.0.0",
+    "cli": [
+      "git@2.30.0",
+      "gh",
+      "netlify",
+      "supabase",
+      "infisical"
+    ],
+    "services": [
+      "GitHub (https://github.com)",
+      "Netlify (https://app.netlify.com)",
+      "Supabase (https://supabase.com)",
+      "Infisical (https://secrets.antilop.dev or self-hosted)"
+    ]
+  },
+  "features": [
+    "Conversational discovery (no jargon)",
+    "Pre-flight CLI validation (cockpit checklist)",
+    "Multi-site Supabase architecture (table prefixes)",
+    "Multi-site Infisical architecture (secret prefixes)",
+    "Automated GitHub repo creation",
+    "Netlify deployment setup",
+    "SEO protection (no-index by default)",
+    "Local dev preview with port conflict detection",
+    "Plain-language workflow summary"
+  ]
+}

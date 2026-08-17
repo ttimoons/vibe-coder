@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "1.0",
+  "name": "vibe-coder",
+  "displayName": "Vibe Coder",
+  "description": "Multi-site project builder in minutes. Describe your app idea → get infrastructure automation (GitHub, Netlify, Supabase, Infisical). Business context & design extraction included.",
+  "version": "1.1.0",
+  "author": "Antilop Media / TTimOOns",
+  "license": "MIT",
+  "homepage": "https://github.com/TTimOOns/vibe-coder",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TTimOOns/vibe-coder.git"
+  },
+  "keywords": [
+    "app-creation",
+    "lovable",
+    "vibe-coding",
+    "multi-site",
+    "infrastructure",
+    "nextjs",
+    "netlify",
+    "supabase",
+    "infisical"
+  ],
+  "skills": [
+    {
+      "path": "skills/vibe-coding-orchestrator.skill",
+      "id": "vibe-coding-orchestrator"
+    },
+    {
+      "path": "skills/project-bootstrap.skill",
+      "id": "project-bootstrap"
+    }
+  ],
+  "triggers": [
+    {
+      "pattern": "crée(-|me )?une (appli|app|application|landing page)",
+      "languageCode": "fr"
+    },
+    {
+      "pattern": "build (an|me )(app|application)",
+      "languageCode": "en"
+    },
+    {
+      "pattern": "j'ai une idée pour",
+      "languageCode": "fr"
+    },
+    {
+      "pattern": "vibe coder",
+      "languageCode": "en"
+    }
+  ],
+  "documentation": {
+    "readme": "README.md",
+    "quickstart": "QUICKSTART.md",
+    "changelog": "CHANGELOG.md",
+    "troubleshooting": "docs/troubleshooting.md"
+  },
+  "requirements": {
+    "platform": "Windows",
+    "nodeVersion": "18.0.0",
+    "npmVersion": "9.0.0",
+    "cli": [
+      {
+        "name": "git",
+        "minVersion": "2.30.0"
+      },
+      {
+        "name": "gh",
+        "description": "GitHub CLI"
+      },
+      {
+        "name": "netlify",
+        "description": "Netlify CLI"
+      },
+      {
+        "name": "supabase",
+        "description": "Supabase CLI"
+      },
+      {
+        "name": "infisical",
+        "description": "Infisical CLI"
+      }
+    ]
+  },
+  "features": [
+    "Conversational discovery (7 questions, no jargon)",
+    "Business context capture (name, address, phone, Google Maps)",
+    "Design extraction from images (colors, fonts, mood)",
+    "Multi-site architecture (shared Supabase & Infisical)",
+    "Automated infrastructure (GitHub, Netlify, Supabase, Infisical)",
+    "Pre-flight CLI validation (cockpit checklist)",
+    "SEO protection (no-index by default)",
+    "Port conflict detection",
+    "Live dev preview on localhost",
+    "One-click publish to Netlify"
+  ],
+  "pricing": {
+    "type": "free",
+    "description": "Completely free. Uses free tiers of GitHub, Netlify, Supabase, and Infisical."
+  }
+}

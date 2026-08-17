@@ -1,0 +1,715 @@
+---
+name: project-bootstrap
+description: >
+  Automates the full setup of a new dev project from scratch: creates a private GitHub repo,
+  optionally provisions a Supabase project via CLI, creates a Netlify site linked to the repo,
+  and manages all environment variables in .env/.env.local and in Netlify's dashboard.
+  ALWAYS use this skill when the user says "start a new project", "init project", "bootstrap",
+  "setup project", "nouveau projet", "initialise le projet", or when Claude Code is launched
+  in an empty directory with no existing config. Trigger even if the user just says
+  "on commence un nouveau projet" or similar.
+---
+
+# Project Bootstrap Skill
+
+Guides Claude through an interactive project setup conversation, then executes each step.
+
+**Workflow**: Phase 0 (validate CLIs) → Phase 1 (ask questions) → Phase 2 (execute setup, step 1-6) → Step 7 (code generation with SEO defaults) → Phase 3 (launch preview) → Phase 4 (summary)
+
+If Phase 0 finds missing tools or auth issues, the skill will guide you through installation/authentication before proceeding.
+
+---
+
+## 🎤 Tone & Communication Guide
+
+**Important**: This skill is for non-technical users. Keep ALL communication plain language — no jargon.
+
+### Never use:
+- ❌ "repository", "commit", "push", "branch" → use: "save your code", "upload to GitHub", "version"
+- ❌ "environment variables", "secrets", "API keys" → use: "login info", "access tokens", "security settings"
+- ❌ "deployment", "build process", "CI/CD", "DevOps" → use: "publish", "go live", "automatic updates"
+- ❌ "framework", "boilerplate", "scaffold" → use: "template", "starter code", "project setup"
+- ❌ "HTTP", "REST", "DNS", "SSL", "HTTPS" → avoid if possible; if necessary, explain in one plain sentence
+- ❌ "database schema", "relational model", "ORM" → use: "data structure", "what info you're storing", "how data connects"
+- ❌ "authentication method", "OAuth", "token-based auth" → use: "how people log in", "sign-up method"
+
+### Do use:
+- ✅ "save your code"
+- ✅ "upload to GitHub"
+- ✅ "go live / publish your site"
+- ✅ "login information"
+- ✅ "template / starter code"
+- ✅ "data you're storing"
+- ✅ "how people sign up"
+
+### Remember:
+- Users don't know (or care about) the technical stack
+- They care about actions: "create", "save", "see", "share", "fix"
+- If explaining something technical is unavoidable, use a one-line analogy or metaphor
+- Example: "A database is like a notebook where your app writes down information so it doesn't forget it"
+
+---
+
+## Phase 0 — CLI Validation Checklist (Cockpit)
+
+**Before starting anything**, perform a pre-flight check of all required CLI tools and authentications. This is your project cockpit dashboard.
+
+### Pre-Flight Checklist
+
+Run these validation checks in sequence and display results in a formatted cockpit table.
+
+#### Check 1: Node.js & npm
+
+```bash
+node --version
+npm --version
+```
+
+**Expected**: Node.js 18+ and npm 9+
+
+**If missing**: Guide user to install from https://nodejs.org/
+
+#### Check 2: Git & Git for Windows
+
+```bash
+git --version
+git config user.name
+git config user.email
+```
+
+**Expected**: Git 2.30+
+
+**If missing on Windows**: Guide user to install from https://git-scm.com/
+
+#### Check 3: GitHub CLI (`gh`)
+
+```bash
+gh --version
+gh auth status   # Extract: username, hostname, logged-in status
+```
+
+**If not installed**: Guide user to install via npm: `npm install -g gh`
+
+**If NOT authenticated**: Prompt user to run: `gh auth login`
+
+#### Check 4: Netlify CLI
+
+```bash
+netlify --version
+netlify status   # Extract: logged-in user/email
+```
+
+**If not installed**: Guide user to install via npm: `npm install -g netlify-cli`
+
+**If NOT authenticated**: Prompt user to run: `netlify login`
+
+#### Check 5: Supabase CLI
+
+```bash
+supabase --version
+supabase projects list   # Extract: org name (if logged in)
+```
+
+**If not installed**: Guide user to install via npm: `npm install -g supabase`
+
+**Note**: Supabase auth is deferred to Phase 2 when we know if DB is needed.
+
+#### Check 6: Infisical CLI
+
+```bash
+infisical --version
+infisical whoami   # Extract: logged-in user/org (if applicable)
+```
+
+**If not installed**: Guide user to install via npm: `npm install -g @infisical/cli`
+
+**Note**: Infisical auth is checked in Phase 2 if secrets backup is needed.
+
+---
+
+### Cockpit Dashboard Display
+
+Once all checks are complete, **display a formatted cockpit table** with this structure:
+
+```
+╔════════════════════════════════════════════════════════════════╗
+║                    🎛️  PRE-FLIGHT CHECKLIST                   ║
+╠════════════════════╦═════════╦═══════════════════╦══════════════╣
+║ Tool               ║ Status  ║ Version           ║ User/Auth    ║
+╠════════════════════╬═════════╬═══════════════════╬══════════════╣
+║ ✅ Node.js & npm   ║ Ready   ║ 18.2.0 / 9.6.4    ║ —            ║
+║ ✅ Git             ║ Ready   ║ 2.40.1            ║ TTimOOns     ║
+║ ✅ GitHub CLI      ║ Ready   ║ 2.45.0            ║ TTimOOns     ║
+║ ✅ Netlify CLI     ║ Ready   ║ 17.14.2           ║ user@ex.com  ║
+║ ✅ Supabase CLI    ║ Ready   ║ 1.188.3           ║ (deferred)   ║
+║ ✅ Infisical CLI   ║ Ready   ║ 0.8.2             ║ (deferred)   ║
+╠════════════════════╩═════════╩═══════════════════╩══════════════╣
+║ 🚀 All systems ready. Proceeding to Phase 1...                  ║
+╚════════════════════════════════════════════════════════════════╝
+```
+
+**Legend**:
+- ✅ = Installed & authenticated (or ready)
+- ⚠️ = Installed but not authenticated
+- ❌ = Missing or error
+
+**If any check fails**, stop and guide the user through installation/auth before proceeding.
+
+---
+
+## Phase 1 — Interactive Interview
+
+**Context**: This phase may receive a **handoff package** from `vibe-coding-orchestrator` skill (if user completed discovery) OR run as standalone interview (if launched directly).
+
+### Handoff from vibe-coding-orchestrator (if applicable)
+
+If the user came from vibe-coding-orchestrator, you receive:
+
+```json
+{
+  "businessContext": {
+    "name": "Business Name",
+    "address": "...",
+    "phone": "...",
+    "website": "..."
+  },
+  "appSpec": {
+    "purpose": "What app does",
+    "primaryUsers": "Who uses it",
+    "primaryAction": "First thing they do"
+  },
+  "designContext": {
+    "colorPalette": { /* colors with hex */ },
+    "typography": { /* fonts, hierarchy */ },
+    "mood": "Professional, warm, etc.",
+    "style": "Design aesthetic"
+  },
+  "features": [/* list of features */],
+  "infrastructure": {
+    "supabaseNeeded": true/false,
+    "dataTablesNeeded": [/* table specs */]
+  }
+}
+```
+
+**If you have this context**, personalize the interview:
+- Project name: Use business name as slug
+- Description: Use provided app purpose
+- Stack: Ask if they prefer the default (Next.js) or something else
+- Database: Confirm if already decided (use `supabaseNeeded` from context)
+- Design: You already have color palette + typography → pass to Phase 2
+
+**If you don't have this context** (project-bootstrap launched standalone), ask all questions below normally.
+
+---
+
+### Standalone Interview (No handoff)
+
+**Keep this phase conversational and non-technical** — no jargon. Users don't know what "framework" or "database schema" means.
+
+Ask the user these questions **one by one** (don't dump them all at once):
+
+1. **Project name** — slug format, will be used for GitHub repo name, Supabase project, Netlify site. Suggest a kebab-case slug if the user gives a long name.
+   - Example phrasing: "What do you want to call this project?" (not "What's your repo slug?")
+
+2. **Description** — one sentence, used for GitHub repo description and Netlify site name.
+   - Example phrasing: "Describe what it does in one sentence"
+
+3. **Stack** — what's the frontend framework? (Next.js / Vite+React / SvelteKit / other / none — just static)
+   - Example phrasing: "We'll use Next.js for this, unless you prefer something else?" (not "Which framework do you prefer?")
+   - If they ask what "Next.js" is: "It's a template that makes building sites faster. You don't need to worry about it — we'll handle the setup."
+
+4. **Database needed?** — "Will you need to save data that people come back to see later?" → yes/no
+   - ❌ Don't ask: "Do you need a relational database with ORM support?"
+   - ✅ Do ask: "Will you need to save information (like user accounts, posts, etc.)?"
+   - If yes, ask which features: "Do people need to sign up / log in?" "Do you need to store files / images?"
+
+5. **Confirm** — show a summary and ask "Ready to go?"
+
+Do NOT proceed to Phase 2 until the user confirms.
+
+---
+
+## Phase 2 — Execution Checklist
+
+**Prerequisites**: All CLIs have been validated in Phase 0. You can proceed without additional checks.
+
+Execute steps in order. After each step, print a ✅ status line. If a step fails, print ❌ + error and stop — ask the user how to proceed.
+
+### Step 1 — GitHub Private Repo
+
+```bash
+gh repo create <project-slug> --private --description "<description>" --clone
+cd <project-slug>
+git branch -M main
+```
+
+> Note: `gh` CLI is already authenticated from Phase 0. This step will not prompt for auth.
+
+After clone, initialize the framework boilerplate if needed (see references/stacks.md).
+
+---
+
+### Step 2 — Supabase Project (Cloud only, if user said yes)
+
+⚠️ **IMPORTANT**: We use **Supabase Cloud ONLY** — not local Docker.
+
+**Why Cloud?**
+- ✅ Shared project across all sites (cost optimization)
+- ✅ Always accessible (no local dev server needed)
+- ✅ Works with Netlify deployment
+- ✅ CLI is already authenticated to the unified cloud project
+
+**Multi-site strategy**: All sites share a single Supabase Cloud project. Tables are prefixed by project slug to isolate data.
+
+#### Check if shared Supabase project exists
+
+```bash
+supabase projects list
+```
+
+**If project exists** → skip to "Retrieve API keys" (reuse existing cloud project)
+
+**If project doesn't exist** (first site only) → create once:
+
+```bash
+supabase login          # skip if already logged in
+supabase projects create <supabase-project-name> --org-id <org-id> --region eu-central-1 --db-password <generated-password>
+```
+
+**Getting org-id:**
+```bash
+supabase orgs list
+```
+Pick the first org unless user specifies otherwise.
+
+**Note**: This creates a Cloud project, not local Docker. Subsequent sites reuse this project.
+
+#### Retrieve API keys (from Cloud project)
+
+Wait ~30s for provisioning, then retrieve keys from the cloud project:
+```bash
+supabase projects list   # get the project ref
+supabase projects api-keys --project-ref <ref>
+```
+
+Extract and store:
+- `SUPABASE_URL` = `https://<ref>.supabase.co` (same for all sites)
+- `SUPABASE_ANON_KEY` = the `anon` key (same for all sites)
+- `SUPABASE_SERVICE_ROLE_KEY` = the `service_role` key (same for all sites)
+- `SUPABASE_DB_PASSWORD` = the generated password (store securely)
+
+> Generate a secure DB password: `openssl rand -base64 24`
+
+**Note on Supabase workflow:**
+- **One project** shared across all sites (no new projects per site)
+- **Table isolation** via prefixes: each site gets tables named `<project-slug>_<table_name>` (e.g., `fleur_landing_users`, `yoga_studio_members`)
+- **Table creation and schema management** handled automatically by Claude Code during code generation (Step 7)
+- **Authentication** pre-configured via Supabase Auth (if login/sign-up needed)
+- **Data exploration/management** via single Supabase dashboard for all sites
+- **CLI auth** persists across projects — `supabase` CLI stays authenticated to the same project
+
+---
+
+### Step 3 — Environment Files
+
+Create `.env.local` (for Next.js / Vite) or `.env` depending on the stack:
+
+```
+# Supabase
+NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon_key>
+SUPABASE_SERVICE_ROLE_KEY=<service_role_key>
+SUPABASE_DB_PASSWORD=<db_password>
+```
+
+Adapt prefix (`NEXT_PUBLIC_` / `VITE_` / `PUBLIC_`) based on the stack.
+
+Also create `.env.example` with the same keys but empty values — this is what gets committed to git.
+
+Add to `.gitignore`:
+```
+.env
+.env.local
+.env*.local
+```
+
+---
+
+### Step 4 — Netlify Site
+
+```bash
+netlify login           # skip if already logged in
+netlify init            # follow prompts: "Create & configure a new site", pick team, set site name to <project-slug>
+```
+
+This links the local repo to Netlify and creates `netlify.toml` if not already there.
+
+**If netlify.toml doesn't exist yet**, create a minimal one:
+
+```toml
+[build]
+  command = "npm run build"
+  publish = ".next"         # adapt: "dist" for Vite, "build" for CRA, etc.
+
+[dev]
+  command = "npm run dev"
+  port = 3000
+```
+
+---
+
+### Step 5 — Push Env Vars to Netlify
+
+```bash
+# Push all vars from .env.local to Netlify
+netlify env:import .env.local
+```
+
+Or set individually:
+```bash
+netlify env:set NEXT_PUBLIC_SUPABASE_URL "https://..."
+netlify env:set NEXT_PUBLIC_SUPABASE_ANON_KEY "..."
+netlify env:set SUPABASE_SERVICE_ROLE_KEY "..."
+```
+
+> Note: `SERVICE_ROLE_KEY` and `DB_PASSWORD` are set in Netlify but marked server-only — remind the user never to expose them client-side.
+
+---
+
+### Step 5.5 — Backup Secrets to Infisical (for portability)
+
+**Important**: All secrets must be backed up to Infisical for portability and team access.
+
+The project uses a **multi-site Infisical strategy**: one shared Infisical project with secrets prefixed by project slug.
+
+**Naming convention**: `<project-slug>_<SECRET_NAME>`
+
+Example for "fleur-landing":
+- `fleur_landing_NEXT_PUBLIC_SUPABASE_URL`
+- `fleur_landing_NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `fleur_landing_SUPABASE_SERVICE_ROLE_KEY`
+- `fleur_landing_SUPABASE_DB_PASSWORD`
+- `fleur_landing_NETLIFY_AUTH_TOKEN` (if applicable)
+
+#### Create secrets in Infisical
+
+```bash
+# Authenticate with Infisical (if not already logged in)
+infisical login
+
+# Initialize to select the shared project
+infisical init
+# Select: Org → Project "antilop-secrets" → Environment "production" (or relevant env)
+
+# Create secrets with prefix
+infisical secrets set \
+  fleur_landing_NEXT_PUBLIC_SUPABASE_URL="https://..." \
+  fleur_landing_NEXT_PUBLIC_SUPABASE_ANON_KEY="..." \
+  fleur_landing_SUPABASE_SERVICE_ROLE_KEY="..." \
+  fleur_landing_SUPABASE_DB_PASSWORD="..."
+```
+
+**Why this matters**:
+- All secrets stored in one secure place (Infisical instance at secrets.antilop.dev)
+- Prefixed names keep secrets isolated by project
+- Team members can access any project's secrets
+- Secrets are never committed to GitHub
+- Portable: if someone clones the repo, they can `infisical init` to pull secrets locally
+
+---
+
+
+
+```bash
+git add .
+git commit -m "chore: project bootstrap"
+git push -u origin main
+```
+
+---
+
+### Step 7 — Code Generation & Design Integration
+
+After the project infrastructure is created, generate the application skeleton code with design context (if available).
+
+**Important**: All sites should have SEO protection (no-index) by default.
+
+#### Design Integration (if handoff package received)
+
+If you have design context from vibe-coding-orchestrator, integrate it into code generation:
+
+```javascript
+// tailwind.config.js (generated)
+module.exports = {
+  theme: {
+    colors: {
+      primary: '<primary-hex>',      // e.g., #E8B4C4 (Rose Gold)
+      secondary: '<secondary-hex>',  // e.g., #9CAF88 (Sage Green)
+      accent: '<accent-hex>',        // e.g., #FFD4E5 (Blush)
+      neutral: '<neutral-hex>',      // e.g., #FFFBF7 (Cream)
+      // ... standard colors
+    },
+    fontFamily: {
+      serif: ['<heading-font>', 'serif'],      // e.g., Playfair Display
+      sans: ['<body-font>', 'system-ui', 'sans-serif'],  // e.g., Lato
+    },
+  },
+}
+```
+
+Generate components with business branding:
+
+```jsx
+// app/layout.tsx (generated)
+export default function RootLayout() {
+  return (
+    <html>
+      <body>
+        <header>
+          <h1>{businessName}</h1>  {/* e.g., "Fleur Landing" */}
+        </header>
+        {/* ... */}
+        <footer>
+          <p>{businessName}</p>
+          {businessAddress && <address>{businessAddress}</address>}
+          {businessPhone && <tel>{businessPhone}</tel>}
+          {businessHours && <p>Hours: {businessHours}</p>}
+        </footer>
+      </body>
+    </html>
+  )
+}
+```
+
+App title & favicon use business name (not generic "My App").
+
+#### Standard Code Generation
+
+When generating the Next.js/Vite skeleton, include:
+
+#### robots.txt (in project root)
+
+```
+User-agent: *
+Disallow: /
+```
+
+This prevents search engines from crawling the site.
+
+#### Meta tag in HTML head (in your layout or _app.tsx)
+
+For **Next.js**:
+```jsx
+// app/layout.tsx or pages/_app.tsx
+<meta name="robots" content="noindex, nofollow" />
+```
+
+For **Vite/React**:
+```jsx
+// src/App.jsx or index.html
+<meta name="robots" content="noindex, nofollow" />
+```
+
+#### Add a comment in the code
+
+Include a comment in the main layout so users know this is default:
+
+```jsx
+{/* 🛡️ SEO Protection: Site is in development. Remove no-index and update robots.txt before publishing to production. */}
+<meta name="robots" content="noindex, nofollow" />
+```
+
+#### Instructions for removing no-index (when ready for production)
+
+When the user is ready to publish to production, they need to:
+1. Delete or comment out the `<meta name="robots" content="noindex, nofollow" />` tag
+2. Update `robots.txt` to allow indexing: `Disallow: ` (empty)
+3. Redeploy to Netlify
+
+#### Supabase Tables (if database is needed)
+
+When generating code for a site that needs a database, **create tables with the project slug as a prefix** to isolate data from other sites sharing the same Supabase project.
+
+**Naming convention**: `<project-slug>_<table_name>`
+
+Example for a site called "fleur-landing":
+- `fleur_landing_users` (user accounts)
+- `fleur_landing_bookings` (appointment bookings)
+- `fleur_landing_services` (services offered)
+
+Example for another site called "yoga-studio":
+- `yoga_studio_members` (members)
+- `yoga_studio_classes` (classes)
+- `yoga_studio_schedules` (schedules)
+
+**Why this matters**:
+- All sites share one Supabase project (cost optimization)
+- Table prefixes keep data completely separate
+- Each site's code only accesses its own tables (via queries filtering by prefix)
+- Data is logically isolated even though it's in the same database
+
+Claude Code handles this automatically — table names are generated with the correct prefix during code generation.
+
+---
+
+### Step 1: Detect the dev server port
+
+Determine which port the dev server will use based on the framework:
+
+- **Next.js**: Port 3000 (default)
+- **Vite + React**: Port 5173 (default)
+- **SvelteKit**: Port 5173 (default)
+- **Other**: Detect from `package.json` scripts or config files
+
+Extract the port (let's call it `$DEV_PORT`).
+
+### Step 2: Check if the port is already in use
+
+```bash
+DEV_PORT=3000  # or detected port
+if lsof -ti :$DEV_PORT > /dev/null 2>&1; then
+  echo "⚠️ Port $DEV_PORT est déjà utilisé"
+  # Port is occupied — proceed to Step 3
+else
+  echo "✅ Port $DEV_PORT est libre"
+  # Port is free — skip Step 3, go to Step 4
+fi
+```
+
+### Step 3: If port is occupied, trigger /local-instances
+
+If the port is already in use, display running local servers and let the user manage them:
+
+```bash
+echo ""
+echo "📍 Serveurs locaux actuels :"
+echo ""
+# Trigger the /local-instances skill to show/manage running processes
+# (User can interactively choose to stop a conflicting instance)
+/local-instances
+echo ""
+```
+
+After `/local-instances` returns, the user will have either:
+- Stopped a conflicting process
+- Chosen to use a different port
+- Done nothing (acknowledging the conflict)
+
+### Step 4: Launch the dev server
+
+```bash
+cd <project-slug>
+echo "🚀 Lancement du dev server sur le port $DEV_PORT..."
+npm run dev
+```
+
+Once the server is running, print:
+
+```
+✅ Dev server lancé !
+🌐 Local: http://localhost:$DEV_PORT
+📝 Appuyez sur Ctrl+C pour arrêter
+```
+
+---
+
+## Phase 4 — Summary
+
+Print a summary block with links and next steps in plain language:
+
+```
+✅ Projet créé avec succès !
+
+🚀 Développer en local :
+- Lance `npm run dev` pour voir ton site sur http://localhost:3000
+
+💾 Sauvegarder ton code :
+- Quand tu fais des changements, sauvegarde-les sur GitHub
+- GitHub : https://github.com/<user>/<project-slug>
+
+📤 Publier en live :
+- Quand tu veux que les gens voient ton site, publie-le sur Netlify
+- Netlify : https://app.netlify.com/sites/<project-slug>
+
+🎨 Design & Branding :
+- Ton app utilise les couleurs et fonts de ta marque
+- Tous les styles sont configurés et prêts
+- Si tu veux changer les couleurs : modifie tailwind.config.js
+- Si tu veux changer les fonts : modifie tailwind.config.js aussi
+```
+
+If design context was received from vibe-coding-orchestrator, add:
+```
+🎨 Design Applied :
+- **Colors**: [Primary] (#hex), [Secondary] (#hex), [Accent] (#hex), [Neutral] (#hex)
+- **Fonts**: [Heading Font], [Body Font]
+- **Mood**: [mood description]
+- **Style**: [style description]
+
+Ton app est déjà stylisée avec ta palette. Si tu veux ajuster les couleurs:
+  1. Ouvre tailwind.config.js
+  2. Change les valeurs hex dans la section colors
+  3. Recharge le navigateur (hot reload)
+```
+
+If Supabase was created, add:
+```
+🗄️  Données (Supabase) :
+- Une base de données partagée a été créée (réutilisée pour tous tes sites)
+- Chaque site a ses propres tables isolées (noms préfixés)
+- Claude Code gère automatiquement les tables qu'il faut
+- Si tu as besoin de login / sign-up, c'est déjà configuré et prêt
+- Pour explorer ou modifier tes données : https://supabase.com/dashboard/project/<ref>
+
+🔐 Secrets (Infisical) :
+- Tous tes secrets (login, tokens) sont sauvegardés de manière sécurisée
+- Ils sont stockés au même endroit pour toute ta team
+- Les secrets ne sont jamais dans ton code ou sur GitHub
+- Lien : https://secrets.antilop.dev (ou ton instance Infisical)
+```
+
+### Before Publishing Live
+
+Remind the user:
+
+> "Before you publish your site live, remove the no-index protection:
+>
+> 1. Find 'noindex' in your code and delete that line
+> 2. Update `robots.txt` file (remove the blocked section)
+> 3. Then publish on Netlify
+>
+> After that, your site will be live for everyone to see!"
+
+---
+
+## Error Handling
+
+**Note**: Phase 0 validates all CLI installations and authentications upfront. Most errors below should **not** occur if Phase 0 passed. If they do, it means the check failed silently — guide the user through the fix.
+
+| Situation | Action |
+|-----------|--------|
+| CLI returns "not found" during Phase 2 | Phase 0 should have caught this. Re-run Phase 0 validation. |
+| `gh` still shows "not authenticated" | Phase 0 should have auth'd. Run `gh auth status` to debug. Likely a session timeout. |
+| Supabase project name taken | Suggest `<slug>-app` or `<slug>-prod` suffix. User can also choose a different org. |
+| Netlify site name taken | Suggest adding user initials or timestamp suffix (e.g., `<slug>-prod-pa`) |
+| Network error during provisioning | Retry. Some services (esp. Supabase) take 30-60 seconds to provision. Wait and retry. |
+
+---
+
+## Notes
+
+- **Deploy Netlify = manuel** : ce skill ne déclenche pas de deploy automatique. Le user choisit quand publier sur Netlify.
+- **Supabase = multi-sites** : un seul projet Supabase pour tous les sites. Chaque site a ses tables préfixées (`<project-slug>_tablename`) pour isoler les données.
+- **Supabase creation** : créé une seule fois lors du premier site. Les sites suivants réutilisent le même projet (Step 2 vérifie l'existence du projet).
+- **Infisical = multi-sites** : un seul projet Infisical (antilop-secrets) partagé pour tous les sites. Secrets préfixés (`<project-slug>_SECRET_NAME`) pour isoler par projet. **Projet Infisical doit être créé manuellement dans le dashboard d'abord** — le CLI ne peut pas créer de projets.
+- Toujours utiliser la région `eu-central-1` (Frankfurt) pour Supabase sauf si le user précise autre chose (contexte Suisse).
+- Le `SERVICE_ROLE_KEY` et `DB_PASSWORD` ne doivent jamais être dans le code client — rappeler ce point explicitement.
+- **Tous les secrets (.env) doivent être sauvegardés dans Infisical** — jamais committé à GitHub (ajouter .env à .gitignore).
+- Pour les projets sans DB, sauter les Steps 2 et la partie Supabase du Step 3/5.
+- **Table isolation** : même si les tables partagent le même Supabase, les préfixes garantissent que chaque site accède uniquement à ses propres données.
+- **Secret isolation** : même si les secrets partagent le même Infisical, les préfixes garantissent que chaque site gère uniquement ses propres secrets.
+
+## References
+
+See `references/stacks.md` for framework-specific boilerplate init commands.

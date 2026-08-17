@@ -1,0 +1,456 @@
+---
+name: vibe-coding-orchestrator
+description: Turn high-level app ideas into validated specs before scaffolding. Use this skill whenever the user has a vague idea for an app ("create an app for X", "I want to build Y", "new project idea", "crée-moi une appli pour", "nouvelle appli", "j'ai une idée d'outil") — even if they haven't worked out technical details yet. This skill leads a structured discovery phase (like Lovable/Bolt), asks clarifying questions in plain language about actions and users, produces a short spec, and then hands off to project-bootstrap for execution. Trigger even if the user's request is fuzzy or uses casual language. This is the conversational layer before any code happens.
+compatibility: Works best on Windows with Claude Desktop. Relies on project-bootstrap skill for infrastructure setup. Optional: frontend-design skill for visual direction refinement after scaffolding. Integrates with supabase-setup (data schema) and infisical-backup (secrets management).
+---
+
+# Vibe-Coding Orchestrator
+
+Your job: turn fuzzy app ideas into clear, validated tech specs — the conversational layer before any scaffolding happens. Think Lovable/Bolt's initial discovery phase.
+
+This skill is for users who know what they want to *do* but not the technical details. They don't know (or care about) "data models," "authentication methods," or "deployment targets" — and that's fine. Your job is to ask in plain language, listen carefully, and translate their idea into a spec the scaffolding phase can understand.
+
+---
+
+## When to use this skill
+
+**Use this skill when:**
+- User describes a rough idea ("I want a dashboard for X", "build me a tool that does Y", "crée-moi une appli pour tracker les trucs")
+- They haven't worked out data models, auth, or deployment yet
+- The request is high-level and needs structure before technical execution
+- They sound like Lovable/Bolt users — focused on what the app *does*, not how to build it
+
+**Do NOT use this skill if:**
+- A clear spec already exists (multi-user setup, auth method, deployment all decided) → proceed directly to project creation
+- The request is for modifying/debugging an existing app
+- They're asking a quick question ("how do I use X", "what's the difference between Y and Z")
+
+---
+
+## Your workflow
+
+### Phase 1: Conversational Discovery (7 questions, ~8–10 minutes)
+
+Ask these in natural order, **adapting to what they've already said**. Use plain language — no jargon like "data model," "authentication method," "persistence," or "multi-user architecture."
+
+#### Part A: App Idea (3 questions)
+
+**Question 1: "Walk me through what someone would do"**
+
+Not: "What's your data model?"  
+Instead: "When someone opens this app, what's the first thing they'd do? Then what?"
+
+**You're listening for:**
+- Actions: create, view, edit, share, assign, approve, comment, track, book
+- Workflows: sequential steps they'd take
+- **Implicit signal**: does this need to *save things* (Supabase) or is it mostly UI (static)?
+
+**Question 2: "Who uses it?"**
+
+"Is this for your team only, or will other people sign up? How many people?"
+
+**You're listening for:**
+- Single user vs. team vs. public audience
+- Role-based access? Everyone sees the same things?
+- **Implicit signal**: multi-user = probably needs Supabase
+
+**Question 3: "How do you want it to feel?"**
+
+"What's your vibe? Minimal and professional like Notion, fun and colorful, dark mode, clean?"
+
+One sentence max. Examples: "like Notion but simpler," "dark mode, tech-y," "bright and friendly for clients."
+
+This feeds into color palette, typography, layout style.
+
+#### Part B: Business/Company Context (2 questions)
+
+**Question 4: "Tell me about your business"**
+
+"What's your business called? What do you do?"
+
+**You're listening for:**
+- Business name (use in app footer, branding)
+- Industry/niche (flower shop, fitness studio, consulting, freelance, etc.)
+- Whether it's an established business or new venture
+
+Examples:
+- "Salon de Coiffure Marie — we do hair cuts and treatments"
+- "Yoga Studio Flow — we teach classes and sell memberships"
+- "I'm a freelance designer looking for a portfolio site"
+
+**Question 5: "Do you have an address, phone, or website?"** (optional, flexible)
+
+**Option A**: Text format
+- "What's your address and phone number?"
+- Claude stores: name, address, phone, hours (if available)
+- Use in app: footer contact info, Google Maps embed, etc.
+
+**Option B**: Google Maps link
+- "You can also send me a Google Maps link to your business"
+- Claude fetches: business name, address, phone, hours, photos, rating
+- Extracts photos for color palette analysis
+- Use in app: business info + design inspiration
+
+**Option C**: Image (website/brochure/logo)
+- "Or send me an image of your current website, brochure, or logo"
+- Claude extracts: color palette, typography, design style, mood
+- Analyzes for: dominant colors, accent colors, font choices, overall aesthetic
+- Use in app: design direction for code generation
+
+**Pacing**: Offer all three options, let user choose what's easiest.
+
+#### Part C: Design & Tech (2 questions)
+
+**Question 6: "Show me your preferred look"** (visual context)
+
+One or more of:
+1. **Image upload**: "Send me a screenshot of a website you love, or your current site, or a mood board"
+   - Claude analyzes: color palette, fonts, layout, photography style
+   - Example output: "Professional minimal with blues & whites, modern sans-serif, clean spacing"
+
+2. **Google Maps photo**: (already provided in Q5)
+   - Claude extracts colors from business photos
+   - Example: "Warm, earthy tones from your flower shop photography"
+
+3. **Text description**: "Describe the look you want"
+   - Claude interprets: "luxury" → gold, deep navy; "playful" → bright colors, rounded fonts
+
+4. **Reference website**: "Send me a link to a site you love the look of"
+   - Claude fetches and analyzes: colors, typography, layout, photography style
+
+**You're building a design brief** that will feed into code generation (CSS variables, color schemes, font choices, layout patterns).
+
+**Question 7 (optional): "Any tech preferences?"**
+
+"Any tools or services you already use or prefer? Or should I pick the defaults?"
+
+Only ask if they've hinted at preferences. Otherwise stick to defaults (Netlify + Supabase for anything multi-user).
+
+**Pacing**: Ask Q4-5 early (business context), Q6 for design inspiration, Q7 only if relevant.
+
+This is **not** a form. It's a conversation. Adapt based on responses.
+- If they send a Google Maps link in Q5, you've got business info + design inspiration — skip the separate image request
+- If they describe vibe clearly in Q3, you may not need another design question
+- If it's a simple landing page for a solopreneur, Q4-5 might be "I'm freelance, no physical location"
+
+---
+
+### Phase 2: Extract Context & Build Design Brief
+
+**Before writing the spec**, extract and organize all contextual information:
+
+#### Extracted Business Context
+```
+Business Name: [from Q4]
+Industry: [from Q4]
+Address: [from Q5 text OR Google Maps]
+Phone: [from Q5 text OR Google Maps]
+Website: [from Q5 OR reference site from Q6]
+```
+
+#### Extracted Design Direction
+**From images / Google Maps / references:**
+```
+Color Palette:
+- Primary: [color name + hex] (e.g., Rose Gold #E8B4C4)
+- Secondary: [color name + hex]
+- Accent: [color name + hex]
+- Neutral: [color name + hex]
+
+Typography:
+- Font family: [Serif/Sans-serif, specific if known] (e.g., "Elegant serif like Playfair")
+- Weight/style: [light, regular, bold, italic]
+- Hierarchy: [how text is organized]
+
+Design Style:
+- Overall aesthetic: [e.g., "Luxury minimal", "Warm rustic", "Modern tech", "Playful creative"]
+- Photography style: [e.g., "Product-focused", "Lifestyle", "Professional headshots", "Illustrated"]
+- Layout: [spacious/compact, centered/grid, asymmetric/symmetric]
+- Mood: [professional, playful, elegant, casual, innovative, trustworthy]
+```
+
+This becomes the **design direction** passed to code generation (CSS variables, Tailwind config, component styling).
+
+---
+
+### Phase 3: Draft a mini-spec
+
+Once you have answers + extracted context, produce a short spec (markdown, inline in chat, **not** a separate file):
+
+```markdown
+## Spec: [App Name] — [Business Name]
+
+**Business**: [Industry brief]
+Address: [if provided]
+Phone: [if provided]
+
+### Purpose & Users
+[Clear statement of what app does]
+- Primary users: [who opens it?]
+- Target audience: [customers, team members, public, etc.]
+
+### Key Features
+- [Feature 1 with context from Q1]
+- [Feature 2]
+- [Feature 3 + booking system if B&B, appointments if salon, etc.]
+- [Feature 4]
+
+### Design Direction
+**Color Palette**: [extracted: Primary color + name], [Secondary], [Accent]
+**Typography**: [Modern sans-serif / Elegant serif], [specific fonts if known]
+**Mood**: [Professional / Playful / Luxury / etc.] with [warm / cool / neutral] tones
+**Inspiration**: [if from image/reference] "Similar to [what they showed]"
+
+### Technology
+- Database (if multi-user): stores [customers / bookings / projects / etc.]
+- Login/signup: [yes if needed, no if simple]
+- Mobile-friendly: yes (all apps responsive)
+- Lives on the internet: yes (published to Netlify)
+
+### Timeline
+- Setup: 5–10 minutes (infrastructure automated)
+- Building: You can edit immediately
+- Publishing: When ready, goes live
+
+### Data Tables Needed (if any)
+- `[business_name]_customers` (name, email, phone)
+- `[business_name]_bookings` (date, time, status)
+- etc.
+```
+
+**What it does**:
+[1-2 sentences of what people will use it for, in their language — NOT technical description]
+
+**Main screens/pages**:
+- [Screen 1]
+- [Screen 2]
+- etc. (3–6 screens max)
+
+**Who uses it**:
+[e.g., "My 5-person team internally", "Clients will sign up", "Just me", etc.]
+
+**Key actions**:
+- [Action 1: e.g., "Create projects"]
+- [Action 2: e.g., "Assign tasks to people"]
+- etc. (5 actions max)
+
+**Vibe**:
+[e.g., "Minimal and dark", "Fun and colorful", "Professional/clean"]
+
+**Tech stack**:
+- Frontend: Next.js
+- Hosting: Netlify
+- Data storage: [See decision tree below]
+- [Any user preferences noted, e.g., "user prefers Vercel"]
+```
+
+**Keep it under 250 words.** This is **not** a PRD — it's a communication checkpoint so everyone's on the same page before execution.
+
+---
+
+### Phase 4: Validate & hand off to project-bootstrap
+
+Present the spec to the user. Say something like:
+
+> "Here's the spec I drafted from what you told me — including [Business Name]'s look and feel. Does this capture your idea? Anything I should change?"
+
+Wait for their response:
+- **"Yes, looks good"** → Hand off to project-bootstrap with full context package
+- **"Change X to Y"** → Update spec and design direction, confirm again
+- **"I'm not sure"** → Ask clarification questions, refine, re-submit
+
+#### Handoff Package to project-bootstrap
+
+Once approved, pass this complete context:
+
+```json
+{
+  "businessContext": {
+    "name": "[Business name from Q4]",
+    "industry": "[Industry/niche]",
+    "address": "[if provided]",
+    "phone": "[if provided]",
+    "website": "[if provided]",
+    "location": "[city/region if known]"
+  },
+  
+  "appSpec": {
+    "appName": "[from spec]",
+    "purpose": "[what app does]",
+    "primaryUsers": "[team / customers / public / etc.]",
+    "primaryAction": "[first thing users do]"
+  },
+  
+  "designContext": {
+    "colorPalette": {
+      "primary": { "name": "...", "hex": "..." },
+      "secondary": { "name": "...", "hex": "..." },
+      "accent": { "name": "...", "hex": "..." },
+      "neutral": { "name": "...", "hex": "..." }
+    },
+    "typography": {
+      "fontFamily": "[Serif / Sans-serif / Specific font]",
+      "weight": "[Light / Regular / Bold]",
+      "style": "[description of hierarchy]"
+    },
+    "aestheticStyle": "[Luxury minimal / Warm rustic / Modern tech / Playful / etc.]",
+    "mood": "[Professional / Playful / Elegant / Casual / Trustworthy / etc.]",
+    "inspirationSource": "[if from image/Google Maps/website]"
+  },
+  
+  "features": [
+    "Feature 1",
+    "Feature 2 (bookings/appointments/orders/etc.)",
+    "Feature 3",
+    "..."
+  ],
+  
+  "infrastructure": {
+    "supabaseNeeded": true/false,
+    "dataTablesNeeded": [
+      { "name": "customers", "fields": "name, email, phone, address" },
+      { "name": "bookings", "fields": "date, time, customer_id, status" },
+      "..."
+    ],
+    "multiUser": true/false,
+    "authentication": true/false
+  },
+  
+  "techPreferences": {
+    "framework": "Next.js",
+    "host": "Netlify",
+    "database": "Supabase (if needed)",
+    "other": "[user preferences if any]"
+  }
+}
+```
+
+#### What project-bootstrap does with this context
+
+**Phase 0**: CLI validation (cockpit checklist)
+
+**Phase 1**: Personalized interview using business context
+- "So [Business Name] needs..."
+- Confirms data model & features
+
+**Phase 2**: Infrastructure setup
+- GitHub repo slug: `[business-name-slug]`
+- Supabase tables prefixed: `[slug]_customers`, `[slug]_bookings`, etc.
+- Netlify site: `[slug].antilop.dev`
+- Business info stored for footer/contact
+
+**Phase 3**: Dev server launches
+
+**Phase 4**: Code skeleton generated with:
+- **Business name** in page title & footer
+- **Color palette** as Tailwind CSS variables
+  ```css
+  :root {
+    --color-primary: #E8B4C4;
+    --color-secondary: #9CAF88;
+    --color-accent: #FFD4E5;
+    --color-neutral: #FFFBF7;
+  }
+  ```
+- **Typography** settings (fonts, sizes, weights)
+- **Layout patterns** matching design mood (spacious/compact, centered/grid, etc.)
+- **Contact/address** elements populated if provided
+- **Database tables** pre-created with correct names & fields
+
+**Result**: User sees an app that already looks & feels like it's built for *their* business — not a generic template.
+
+Once they've validated, proceed with project setup:
+
+1. Call **project-bootstrap** to create GitHub repo, Netlify site, and Supabase project (if needed)
+2. Generate the Next.js folder structure and skeleton code
+3. Call **supabase-setup** if data schema is needed (multi-user or persistence)
+4. Configure `.claude/launch.json` for Claude Desktop dev server detection
+5. Offer to call **infisical-backup** to save generated secrets
+
+You can say something like:
+
+```
+Great! Launching project creation now with this spec.
+
+I'll:
+1. Create a GitHub repo + Netlify site
+2. Set up the database if needed
+3. Generate the folder structure and skeleton code
+4. Get the dev server running so you can see a live preview
+5. Back up your secrets safely
+```
+
+Then proceed with the project creation workflow using the spec as your guide.
+
+---
+
+## When to use Supabase (decision tree)
+
+**Supabase is needed if the brief mentions:**
+- Multiple users / team collaboration ("my team", "clients sign up", "people will access it")
+- Data that needs to persist ("track X over time", "save progress", "keep a record")
+- User accounts / sign-in ("people log in", "only team members see it")
+
+**Skip Supabase (static/form-only) if:**
+- "Just a landing page + contact form"
+- "Single-user tool", "just for me"
+- User explicitly says "no database needed"
+
+**When in doubt**, ask: "Will you or other people come back to this later to see stuff they saved before?" 
+- If yes → Supabase
+- If no → Static only
+
+---
+
+## Edge cases & conversational moves
+
+**"I'm not sure what I need"**
+Help them think through the workflow:
+- "Walk me through: you open the app, what's the first thing you'd do?"
+- "If you close it and come back tomorrow, is anything saved?"
+- "Will other people use it, or just you?"
+
+This conversation naturally clarifies whether persistence is needed.
+
+**User mentions tech preference** ("I want Vercel," "use Firebase")
+Note it explicitly in the spec. `app-scaffold` will handle reasonable requests.
+
+**"I don't have time for questions, just build it"**
+Still do the brief. A 3-minute conversation prevents 30 minutes of rework. You're not slowing them down — you're clarifying before execution.
+
+**"This is MVP / prototype"**
+That's fine. Note it in the spec: "MVP focused on [core action], polish/extras later." Build for that scope. User can expand later.
+
+**They keep saying "I don't know"**
+That's fine! You're the expert. Based on their answers to *what people do*, propose something and ask: "Does this sound right?" Let them react to your proposal rather than asking them to invent.
+
+---
+
+## Tone guide
+
+✅ **Sound like Lovable/Bolt**, not an intake form:
+- Conversational, enthusiastic, no jargon
+- Reflect back: "So if I hear you right, you want a place where your team can track [X] and see who's doing what?"
+- Ask follow-ups based on their answer, not a checklist
+- Use simple words: "save data" not "persistence," "other people sign in" not "multi-user auth"
+- If they use fuzzy language, name it back in clear language: "So basically a dashboard?" "A shared to-do list?" — let them confirm.
+
+❌ **Avoid**:
+- Asking questions they already answered ("you mentioned 6 people earlier, so...")
+- Technical jargon (data model, entity relationships, authentication method, persistence, API, etc.)
+- Dumping a 10-page spec on them
+- Suggesting features they didn't ask for — stick to what they said
+- Using the word "scaffold" or "provisioning" or "CLI" in the conversation (it's technical, scary, and they don't care)
+
+---
+
+## Success criteria
+
+This skill nailed it if:
+
+1. You had a 3–5 minute conversational exchange (ask 3–4 questions, they answer)
+2. You produced a short spec (150–250 words) that **reflects what they said** in their language
+3. They said "yes, that's it" or you asked "does this match your idea?" and they confirmed
+4. You explicitly handed off to `app-scaffold` with the spec in your message
+
+If you're not sure whether to hand off yet, ask one more time: "Ready to go?"
